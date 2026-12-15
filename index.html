@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sightline Measure</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--ink:#fff;--dim:rgba(255,255,255,.68);--panel:rgba(18,20,24,.72);--line:rgba(255,255,255,.22);--mark:#ffc21a;--bad:#ff7a6b;--bg:#15171b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text",system-ui,Helvetica,Arial,sans-serif;overflow:hidden;font-variant-numeric:tabular-nums}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:rgba(18,20,24,.72);z-index:10}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#22262c}
+#stage{position:fixed;inset:0}
+.top{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;gap:6px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:14px;padding:4px;z-index:5}
+.top button{flex:1;border:0;background:none;color:var(--dim);font:600 15px inherit;font-family:inherit;padding:10px 0;border-radius:10px}
+.top button.on{background:var(--mark);color:#1b1500}
+.cross{position:fixed;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none}
+.cross::before,.cross::after{content:"";position:absolute;background:var(--ink);opacity:.85}
+.cross::before{left:21px;top:0;width:2px;height:44px}
+.cross::after{top:21px;left:0;height:2px;width:44px}
+.horizon{position:fixed;left:0;right:0;height:1px;background:var(--mark);opacity:.55;pointer-events:none}
+.pt{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--mark);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.pt span{position:absolute;left:30px;top:2px;font-weight:700;font-size:13px;color:var(--mark);text-shadow:0 1px 3px #000;white-space:nowrap}
+.sheet{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);background:var(--panel);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:22px;padding:16px;z-index:5}
+.read{display:flex;gap:10px}
+.cell{flex:1}
+.cell small{display:block;color:var(--dim);font-size:13px;margin-bottom:2px}
+.cell b{font-size:40px;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.cell b i{font-style:normal;font-size:18px;font-weight:600;color:var(--dim);margin-left:4px}
+.hint{margin:10px 0 0;color:var(--dim);font-size:14px;line-height:1.35;min-height:19px}
+.hint.err{color:var(--bad)}
+.row{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+.row label{flex:1}
+.row input{width:64px;background:rgba(255,255,255,.12);border:0;border-radius:8px;color:var(--ink);font:600 16px inherit;font-family:inherit;padding:8px;text-align:center}
+.seg{display:flex;background:rgba(255,255,255,.12);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;color:var(--dim);font:600 14px inherit;font-family:inherit;padding:6px 10px;border-radius:6px}
+.seg button.on{background:rgba(255,255,255,.9);color:#111}
+.reset{border:1px solid var(--line);background:none;color:var(--ink);font:600 14px inherit;font-family:inherit;padding:8px 12px;border-radius:8px}
+#start{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:32px;padding-top:calc(env(safe-area-inset-top,0px) + 32px)}
+#start h1{font-size:34px;line-height:1.1;margin:0 0 14px;letter-spacing:-.02em}
+#start p{color:var(--dim);line-height:1.5;margin:0 0 12px;max-width:34ch}
+#go{margin-top:18px;border:0;background:var(--mark);color:#1b1500;font:700 17px inherit;font-family:inherit;padding:16px;border-radius:14px}
+</style>
+</head>
+<body>
+<div id="start">
+  <h1>Measure how far away it is.</h1>
+  <p>Hold your phone upright. Tap the spot where your subject meets the ground, and the app reads the distance in feet and meters from your phone's tilt.</p>
+  <p>It needs camera and motion access. Nothing leaves your phone.</p>
+  <button id="go">Allow access and start</button>
+  <p id="startErr" style="color:var(--bad);margin-top:12px"></p>
+</div>
+
+<video id="cam" playsinline muted autoplay></video>
+<div id="stage"></div>
+<div class="horizon" id="hz"></div>
+<div class="cross"></div>
+
+<div class="top" id="modes">
+  <button data-m="dist" class="on">Distance</button>
+  <button data-m="height">Distance + height</button>
+</div>
+
+<div class="sheet">
+  <div class="read">
+    <div class="cell"><small id="l1">Distance</small><b id="ft">–<i>ft</i></b></div>
+    <div class="cell"><small id="l2">&nbsp;</small><b id="m">–<i>m</i></b></div>
+  </div>
+  <p class="hint" id="hint">Tap where the subject meets the ground.</p>
+  <div class="row">
+    <label for="hgt">Phone height above ground</label>
+    <input id="hgt" type="number" inputmode="decimal" step="0.1" min="0.5" value="5">
+    <div class="seg" id="unit"><button data-u="ft" class="on">ft</button><button data-u="m">m</button></div>
+    <button class="reset" id="reset">Clear</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var FT = 3.28084, VFOV = 63; // approx. vertical field of view of the back camera, degrees
+  var beta = null, mode = 'dist', unit = 'ft', pts = [];
+  var $ = function(id){return document.getElementById(id)};
+  var rad = function(d){return d*Math.PI/180}, deg = function(r){return r*180/Math.PI};
+
+  function camHeightM(){
+    var v = parseFloat($('hgt').value);
+    if(!(v>0)) v = unit==='ft'?5:1.5;
+    return unit==='ft' ? v/FT : v;
+  }
+  function fmt(mv){ return mv.toFixed(mv>=10?1:2); }
+  function show(el,u,val){ el.innerHTML = val+'<i>'+u+'</i>'; }
+  function out(distM,hM){
+    if(distM==null){ show($('ft'),'ft','–'); show($('m'),'m','–'); $('l1').textContent='Distance'; $('l2').innerHTML='&nbsp;'; return; }
+    if(hM==null){
+      $('l1').textContent='Distance'; $('l2').innerHTML='&nbsp;';
+      show($('ft'),'ft',fmt(distM*FT)); show($('m'),'m',fmt(distM));
+    } else {
+      $('l1').textContent='Distance '+fmt(distM*FT)+' ft / '+fmt(distM)+' m'; $('l2').textContent='Height';
+      show($('ft'),'ft',fmt(hM*FT)); show($('m'),'m',fmt(hM));
+    }
+  }
+  function hint(t,err){ var h=$('hint'); h.textContent=t; h.className='hint'+(err?' err':''); }
+
+  function elevAt(y){
+    var vh = innerHeight, dy = (y - vh/2)/(vh/2);
+    var pitch = beta - 90; // camera angle above horizon when phone is upright
+    return pitch - deg(Math.atan(dy*Math.tan(rad(VFOV/2))));
+  }
+  function clearAll(){
+    pts = []; document.querySelectorAll('.pt').forEach(function(n){n.remove()});
+    out(null);
+    hint(mode==='dist' ? 'Tap where the subject meets the ground.' : 'Tap the base of the subject, then its top.');
+  }
+  function mark(x,y,label){
+    var d=document.createElement('div'); d.className='pt'; d.style.left=x+'px'; d.style.top=y+'px';
+    d.innerHTML='<span>'+label+'</span>'; $('stage').appendChild(d);
+  }
+
+  $('stage').addEventListener('click',function(e){
+    if(beta==null){ hint('No motion data yet. Reload the page in Safari and tap Allow when asked.',true); return; }
+    if(pts.length>=(mode==='dist'?1:2)) clearAll();
+    var el = elevAt(e.clientY);
+    if(pts.length===0){
+      if(el > -1){ hint('That point is at or above
